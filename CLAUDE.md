@@ -18,6 +18,8 @@ worldnine/scrapbox-cosense-mcp のフォーク。Claude.ai Custom Connector対�
 - デフォルトformatを`scrapbox`に変更（`create-page.ts`、`insert-lines.ts`）
 - Cosense記法ガイドは`get_notation_guide`ツールのレスポンスで提供（descriptionには最小限のコア記法＋「先にget_notation_guideを呼ぶ」指示のみ）
 - 不明セッションに404を返してクライアントの再接続を誘導
+- `src/prompts/discuss-page.ts` — MCP Prompt `discuss_page`（このページについて話す）。既定でリンク先1hop込み、合計上限 `COSENSE_PROMPT_MAX_CHARS`（既定200000）。リンク先ページを丸ごと単位で先に落とし、本体は守る
+- `src/utils/cosense-url.ts` — Cosense URL → プロジェクト＋タイトル。**`_` を空白へ戻さない**（実在タイトルに本物の `_` があり、API は両者を同一視するので、デコードだけで足りる）。URL 内プロジェクトの許可検証のため、正規化は `routes/index.ts` のディスパッチ境界で許可検証より前に行う
 
 ## デプロイ状況
 
@@ -610,6 +612,7 @@ See README.md. Key variables:
 - `MCP_ADMIN_BIND` — Host address compose publishes the admin port on. Defaults to `127.0.0.1`
 - `COSENSE_MCP_PAT` — Personal Access Token（upstream #79）。`cs_` で始まれば Service Account。`COSENSE_SID` が優先。compose には未配線（足すなら `environment:` に書く）
 - `MCP_HTTP_HOST` / `MCP_ALLOWED_HOSTS` — 待ち受けアドレス（既定 `127.0.0.1`）と Host ヘッダ許可リスト。0.0.0.0 で待ち受けるなら後者も設定する
+- `COSENSE_PROMPT_MAX_CHARS` — `discuss_page` の返却合計上限（既定 200000）。compose に配線済み
 - `MCP_ALLOWED_ORIGINS` — CORS allowlist and `Origin` validation list. Unset = report-only mode
 
 ## CI/CD & Release
