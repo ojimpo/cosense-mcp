@@ -104,3 +104,22 @@ describe('MCP ディスパッチ境界のサーバー PAT', () => {
     expect(result.content[0]?.text ?? '').not.toContain('Authentication required');
   });
 });
+
+describe('タイトル欄の URL 指定（get_page / get_smart_context）', () => {
+  const callUrl = (handler: CallTool, name: string, key: string, value: string) =>
+    handler({ params: { name, arguments: { [key]: value } } });
+
+  test.each([['get_page', 'pageTitle'], ['get_smart_context', 'title']])(
+    '%s: URL 内の許可外プロジェクトも拒否される', async (tool, key) => {
+      const result = await callUrl(connect(['kouki']), tool, key, 'https://scrapbox.io/forbidden/Page');
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain("Project 'forbidden' is not allowed");
+    });
+
+  test('get_page: 許可内の URL は プロジェクトとタイトルに分解して getPage へ渡る', async () => {
+    const cosense = jest.requireMock('@/cosense.js') as { getPage: jest.Mock };
+    cosense.getPage.mockResolvedValue(null);
+    await callUrl(connect(['kouki', 'team']), 'get_page', 'pageTitle', 'https://scrapbox.io/team/a%20b');
+    expect(cosense.getPage).toHaveBeenCalledWith('team', 'a b', 'sid');
+  });
+});

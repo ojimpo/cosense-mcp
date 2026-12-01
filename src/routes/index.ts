@@ -16,6 +16,7 @@ import { handleRewritePage } from './handlers/rewrite-page.js';
 import { checkProjectAllowed } from '../utils/project.js';
 import { formatError } from '../utils/format.js';
 import { withServerToken } from '../utils/auth.js';
+import { resolvePageRef } from '../utils/cosense-url.js';
 
 // ツール名正規化ヘルパー
 function normalizeToolName(toolName: string, toolSuffix?: string): string {
@@ -48,7 +49,19 @@ export function setupRoutes(
       // 操作対象プロジェクトの制限は、ツールごとではなくここで一度だけ見る。
       // 各ハンドラに同じチェックを撒くと、ツールを足した人が忘れた時点で穴が開く。
       // 上書きが入ってくるのはこの境界なので、ここで止めれば全ツールが漏れなく守られる。
-      const requestedProject = request.params.arguments?.projectName;
+      // get_page / get_smart_context はタイトル欄に Cosense の URL を受け付ける。
+      // URL のプロジェクトも「上書き」の一種なので、許可リストの検証より前に正規化する
+      // （後ろでやると、URL 経由で許可外プロジェクトに届いてしまう）。
+      const args: Record<string, unknown> = { ...(request.params.arguments ?? {}) };
+      const titleKey = normalizedToolName === 'get_page' ? 'pageTitle'
+        : normalizedToolName === 'get_smart_context' ? 'title' : undefined;
+      if (titleKey && typeof args[titleKey] === 'string') {
+        const ref = resolvePageRef(args[titleKey] as string, args.projectName as string | undefined);
+        args[titleKey] = ref.title;
+        if (ref.projectName !== undefined) args.projectName = ref.projectName;
+      }
+
+      const requestedProject = args.projectName;
       if (typeof requestedProject === 'string') {
         const denied = checkProjectAllowed(requestedProject, projectName, allowedProjects);
         if (denied) {
@@ -76,8 +89,8 @@ export function setupRoutes(
             projectName,
             cosenseSid,
             {
-              pageTitle: String(request.params.arguments?.pageTitle),
-              projectName: request.params.arguments?.projectName as string | undefined
+              pageTitle: String(args.pageTitle),
+              projectName: args.projectName as string | undefined
             }
           );
 
@@ -207,11 +220,11 @@ export function setupRoutes(
             projectName,
             cosenseSid,
             {
-              title: String(request.params.arguments?.title),
+              title: String(args.title),
               hopCount: request.params.arguments?.hopCount != null
                 ? Number(request.params.arguments.hopCount)
                 : undefined,
-              projectName: request.params.arguments?.projectName as string | undefined,
+              projectName: args.projectName as string | undefined,
               compact: request.params.arguments?.compact as boolean | undefined,
             }
           );
