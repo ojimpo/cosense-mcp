@@ -27,14 +27,14 @@ import { createRequire } from "node:module";
 // package.json を唯一のバージョン情報源にする（リリース時のズレ防止）
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
-import { listPages, getPage, toReadablePage, withUserNames } from "./cosense.js";
-import { formatYmd, formatEditorLines } from './utils/format.js';
+import { listPages } from "./cosense.js";
 import { setupRoutes } from './routes/index.js';
 import { isDeleteEnabled } from './routes/handlers/delete-page.js';
 import { DEFAULT_LIST_LIMIT, DEFAULT_LIST_SORT } from './routes/handlers/list-pages.js';
 import { getProjectAllowList } from './utils/project.js';
 import { withServerToken } from './utils/auth.js';
 import { DISCUSS_PAGE_PROMPT, getDiscussPagePrompt, listDiscussPagePrompts } from './prompts/discuss-page.js';
+import { listCosenseResourceTemplates, pageResourceUri, readCosenseResource } from './resources.js';
 import { defaultSession, describeProjectName, resolveSessionConfig, type SessionConfig, type SessionDefaults } from './session.js';
 
 // 環境変数のデフォルト値と検証用の定数
@@ -100,7 +100,7 @@ const resources = await (async () => {
     return result.pages
       .slice(0, Math.min(initialPageLimit, FETCH_PAGE_LIMIT))  // 環境変数で指定された件数か100件の小さい方
       .map((page) => ({
-        uri: `cosense:///${page.title}`,
+        uri: pageResourceUri(page.title),
         mimeType: "text/plain",
         name: page.title,
         description: `A text page: ${page.title}`,
@@ -158,42 +158,12 @@ function createServer(session: SessionConfig = defaultSession(sessionDefaults())
     };
   });
 
-  server.setRequestHandler(ReadResourceRequestSchema, (request) => withServerToken(session.allowServerToken, async () => {
-    const url = new URL(request.params.uri);
-    const title = decodeURIComponent(url.pathname.replace(/^\//, ""));
-
-    const getPageResult = await getPage(session.projectName, title, session.cosenseSid);
-    if (!getPageResult) {
-      throw new Error(`Page ${title} not found`);
-    }
-    const readablePage = toReadablePage(getPageResult);
-    const [named] = await withUserNames(session.projectName, [getPageResult], session.cosenseSid);
-    const formattedText = [
-      `Title: ${readablePage.title}`,
-      `Created: ${formatYmd(new Date(readablePage.created * 1000))}`,
-      `Updated: ${formatYmd(new Date(readablePage.updated * 1000))}`,
-      ...formatEditorLines(named ?? getPageResult),
-      '',
-      readablePage.lines.map(line => line.text).join('\n'),
-      '',
-      `Links:\n${getPageResult.links.length > 0
-        ? getPageResult.links.map((link: string) => `- ${link}`).join('\n')
-        : '(None)'}`
-    ].join('\n');
-
-    return {
-      contents: [
-        {
-          uri: request.params.uri,
-          mimeType: "text/plain",
-          text: formattedText,
-        },
-      ],
-    };
-  }));
+  server.setRequestHandler(ReadResourceRequestSchema, (request) => withServerToken(session.allowServerToken, async () =>
+    readCosenseResource(session, request.params.uri)
+  ));
 
   // この SDK は capabilities で宣言したメソッドしかハンドラ登録できないため、
-  // resource templates は宣言とセットで空の list ハンドラを用意する（prompts は discuss_page を返す）。
+  // 宣言したメソッドには list ハンドラを用意する（prompts は discuss_page、templates は resources.ts）。
   // 未登録のままだと Claude.ai の probe が -32601 Method not found を受ける。
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
     return { prompts: listDiscussPagePrompts(session) };
@@ -207,7 +177,7 @@ function createServer(session: SessionConfig = defaultSession(sessionDefaults())
   }));
 
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
-    return { resourceTemplates: [] };
+    return { resourceTemplates: listCosenseResourceTemplates(session) };
   });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
