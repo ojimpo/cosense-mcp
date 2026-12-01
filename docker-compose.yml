@@ -38,6 +38,7 @@ services:
       - MCP_ALLOWED_ORIGINS=${MCP_ALLOWED_ORIGINS:-}
       # 破壊的ツール（delete_page / rewrite_page）。未設定なら tools/list にも出ない
       - COSENSE_ENABLE_DELETE=${COSENSE_ENABLE_DELETE:-}
+      - COSENSE_PROMPT_MAX_CHARS=${COSENSE_PROMPT_MAX_CHARS:-}
       - COSENSE_NOTATION_CONFIG=/app/notation.config.json
       - COSENSE_NOTATION_PAGE=${COSENSE_NOTATION_PAGE:-}
       # 招待から登録された利用者の置き場。未設定なら招待は無効（静的な設定のみ）

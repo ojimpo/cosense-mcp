@@ -13,11 +13,14 @@ const TOOL_SUFFIX = process.env.COSENSE_TOOL_SUFFIX;
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
+  GetPromptRequestSchema,
   ListPromptsRequestSchema,
   ListResourceTemplatesRequestSchema,
   ListResourcesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
+  ErrorCode,
+  McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
 
@@ -31,6 +34,7 @@ import { isDeleteEnabled } from './routes/handlers/delete-page.js';
 import { DEFAULT_LIST_LIMIT, DEFAULT_LIST_SORT } from './routes/handlers/list-pages.js';
 import { getProjectAllowList } from './utils/project.js';
 import { withServerToken } from './utils/auth.js';
+import { DISCUSS_PAGE_PROMPT, getDiscussPagePrompt, listDiscussPagePrompts } from './prompts/discuss-page.js';
 import { defaultSession, describeProjectName, resolveSessionConfig, type SessionConfig, type SessionDefaults } from './session.js';
 
 // 環境変数のデフォルト値と検証用の定数
@@ -189,11 +193,18 @@ function createServer(session: SessionConfig = defaultSession(sessionDefaults())
   }));
 
   // この SDK は capabilities で宣言したメソッドしかハンドラ登録できないため、
-  // prompts / resource templates は宣言とセットで空の list ハンドラを用意する。
+  // resource templates は宣言とセットで空の list ハンドラを用意する（prompts は discuss_page を返す）。
   // 未登録のままだと Claude.ai の probe が -32601 Method not found を受ける。
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
-    return { prompts: [] };
+    return { prompts: listDiscussPagePrompts(session) };
   });
+
+  server.setRequestHandler(GetPromptRequestSchema, (request) => withServerToken(session.allowServerToken, async () => {
+    if (request.params.name !== DISCUSS_PAGE_PROMPT) {
+      throw new McpError(ErrorCode.InvalidParams, `Unknown prompt: ${request.params.name}`);
+    }
+    return getDiscussPagePrompt(session, request.params.arguments);
+  }));
 
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
     return { resourceTemplates: [] };
@@ -269,7 +280,7 @@ function createServer(session: SessionConfig = defaultSession(sessionDefaults())
             properties: {
               pageTitle: {
                 type: "string",
-                description: "Title of the page",
+                description: "Title of the page. A Cosense/Scrapbox page URL is also accepted (project and title are extracted from it).",
               },
               projectName: {
                 type: "string",
@@ -341,7 +352,7 @@ function createServer(session: SessionConfig = defaultSession(sessionDefaults())
             properties: {
               title: {
                 type: "string",
-                description: "Title of the page to get context for",
+                description: "Title of the page to get context for. A Cosense/Scrapbox page URL is also accepted.",
               },
               hopCount: {
                 type: "number",
