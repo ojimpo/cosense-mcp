@@ -13,10 +13,16 @@ const edits = [
   {
     file: 'socket.js',
     originalHash: '2d6cb209c36b76a1799e0c39abac0ed6a71c055aad6612cf8a1c4ac75121a814',
-    patchedHash: 'e52935e931960433c85e8deb2e6cedd1e213ae81f24a43649da1f32dade7bcd1',
+    // interimHash: socket.js after the protocol-2 step only (before the Origin step), already installed on some machines
+    interimHash: 'e52935e931960433c85e8deb2e6cedd1e213ae81f24a43649da1f32dade7bcd1',
+    patchedHash: '5e10efd2f59c84e99fa744c64e92851ae8fcc59c8fb4520ee47397f35c255b78',
     replace: [[
       '    reconnectionDelay: 5000,\n',
       '    reconnectionDelay: 5000,\n    auth: {\n      protocolVersion: 2\n    },\n',
+    ], [
+      // 2026-12-14: without an Origin header the upgrade is refused with HTTP 400 (browsers always send it)
+      '        Host: "scrapbox.io",\n',
+      '        Host: "scrapbox.io",\n        Origin: "https://scrapbox.io",\n',
     ]],
   },
   {
@@ -34,11 +40,12 @@ for (const edit of edits) {
   const path = new URL(`./${edit.file}`, import.meta.resolve('@cosense/std/websocket'));
   const source = readFileSync(path, 'utf8');
   if (hash(source) === edit.patchedHash) continue;
-  if (hash(source) !== edit.originalHash) {
+  const interim = edit.interimHash !== undefined && hash(source) === edit.interimHash;
+  if (hash(source) !== edit.originalHash && !interim) {
     throw new Error(`Unrecognized @cosense/std websocket/${edit.file}; check whether it speaks Cosense websocket protocol 2 before building`);
   }
   let patched = source;
-  for (const [from, to] of edit.replace) {
+  for (const [from, to] of interim ? edit.replace.slice(1) : edit.replace) {
     if (!patched.includes(from)) throw new Error(`Protocol patch anchor missing in ${edit.file}`);
     patched = patched.replace(from, to);
   }

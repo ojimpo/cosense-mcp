@@ -43,3 +43,8 @@ test('the connection declares protocol version 2', () => {
   const source = readFileSync(new URL('../node_modules/@cosense/std/websocket/socket.js', import.meta.url), 'utf8');
   assert.match(source, /auth:\s*\{\s*protocolVersion:\s*2\s*\}/);
 });
+
+test('the connection sends an Origin header (Cosense refuses the upgrade without it)', () => {
+  const source = readFileSync(new URL('../node_modules/@cosense/std/websocket/socket.js', import.meta.url), 'utf8');
+  assert.match(source, /Origin:\s*"https:\/\/scrapbox\.io"/);
+});
