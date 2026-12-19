@@ -21,7 +21,10 @@ services:
       # 値を持たない形で書くのは、未設定を空文字にしないため。**空文字は「設定済み」と
       # 扱われて既定プロジェクトだけに絞られる**（upstream v0.11 から）ので、`:-` は付けない
       - COSENSE_PROJECT_ALLOW_LIST
-      - COSENSE_SID=${COSENSE_SID}
+      # 書き込みはPATの編集API経由にする。SIDは.envに残すがコンテナには渡さない
+      # （両方あるとSIDが優先され、WebSocket経路に戻る。2026-12-18にその経路の
+      # 書き込みが Page not found で弾かれるようになった）
+      - COSENSE_MCP_PAT
       # ローカル用のフォールバック。既定は未設定（OAuth が主認証）
       - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
       - MCP_PUBLIC_URL=${MCP_PUBLIC_URL:-}
